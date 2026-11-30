@@ -251,7 +251,10 @@ assemble_unified_meetings <- function(msgraph_meetings, crm_meetings,
   netto_neu <- function(cm) {
     fl <- crm_status_flags(cm$meeting_status)
     grund <- NA_character_
-    if (cm$meeting_status == "unbekannt" && !is.na(cm$lead_id)) {
+    # External-tool tasks (Zoom, Webex, ...) never take part in the calendar
+    # match: a cancelled Teams invite next to them says nothing about them.
+    if (cm$meeting_status == "unbekannt" && !is.na(cm$lead_id) &&
+        !isTRUE(cm$is_external_tool)) {
       grund <- unname(abgesagt_grund[paste(as.character(cm$lead_id), as.Date(cm$event_date))])
     }
     if (!is.na(grund)) {

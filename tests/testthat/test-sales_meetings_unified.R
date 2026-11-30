@@ -775,3 +775,13 @@ test_that("without cancelled meetings the result is unchanged", {
   expect_identical(assemble_unified_meetings(mk_msgraph(), crm),
                    assemble_unified_meetings(mk_msgraph(), crm, abgesagt(1L, "2026-01-01")[0, ]))
 })
+
+test_that("an external-tool task is not excluded by a cancelled Teams invite", {
+  # The customer asked for Zoom, the Teams invite of the same day was cancelled.
+  res <- assemble_unified_meetings(mk_msgraph(),
+           mk_crm(list(crm_row(51, 77L, "2026-08-02", "zoom", "unbekannt", TRUE))),
+           abgesagt(77L, "2026-08-02"))
+  r <- res[res$meeting_key == "crm_51", ]
+  expect_false(r$excluded)
+  expect_false(r$is_no_show)
+})

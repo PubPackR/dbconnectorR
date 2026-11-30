@@ -31,7 +31,8 @@ Leads come from `meeting_leads_ableiten()`, the derivation unified uses for acti
 status `unbekannt` that meets such a lead and day is written `excluded = TRUE`,
 `exclusion_reason = 'abgesagt'` (or `'verschoben'` when any of the day's rows was rescheduled),
 `is_no_show = TRUE`. A task with `show_up`, `no_show` or `storniert` is unchanged. A task that
-matches an active calendar row never reaches this rule.
+matches an active calendar row never reaches this rule, and neither does an external-tool task
+(Zoom, Webex): a cancelled Teams invite next to it says nothing about it.
 
 **Model 660 (reference SQL).** A new column `crm_entscheidet` in `basis` says when the CRM
 outcome alone decides a row. For `abgesagt` and `verschoben` that now needs `held`, `no_show` or
