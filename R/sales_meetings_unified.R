@@ -112,6 +112,17 @@ crm_status_flags <- function(status) {
 #' bleibt als `crm_storniert` ausgeschlossen. Andere Lead-Zeilen desselben
 #' Meetings bleiben unberuehrt.
 #'
+#' **Cancelled in Outlook, no outcome in the CRM** (Asana 1221015926715016).
+#' A task with status `unbekannt` that finds no calendar row would become a
+#' net-new row that counts as held. When `cancelled_meetings` holds a
+#' cancelled, vanished or rescheduled meeting without a call for the task's
+#' lead and day, the row is excluded instead, with the reason `abgesagt` or
+#' `verschoben` and `is_no_show = TRUE`, as in the Metabase model
+#' "Termin-Bewertung". Only a documented outcome (`show_up`, `no_show`,
+#' `storniert`) still decides such a task. ADR 0015 is untouched: it concerns
+#' active meetings whose attendance cannot be measured, and those are calendar
+#' rows the task does match.
+#'
 #' @param msgraph_meetings data.frame mit call_event_mapping_id, lead_id,
 #'   event_date, event_start, contact_id (Rep), is_no_show, excluded,
 #'   is_short_lived_event, is_responsible, original_created_at, event_id und
@@ -122,10 +133,14 @@ crm_status_flags <- function(status) {
 #' @param crm_meetings data.frame mit crm_task_id, lead_id, event_date,
 #'   precise_time, contact_id (Rep), meeting_tool, meeting_type, meeting_status,
 #'   is_external_tool, original_created_at.
+#' @param cancelled_meetings NULL or data.frame from
+#'   [cancelled_meetings_without_call()] with lead_id, event_date and
+#'   exclusion_reason. NULL leaves every net-new task as it was.
 #' @return data.frame im Schema von processed.sales_meetings_unified (+ intern
 #'   genutzte, nicht geschriebene Spalten werden vom Caller entfernt).
 #' @export
-assemble_unified_meetings <- function(msgraph_meetings, crm_meetings) {
+assemble_unified_meetings <- function(msgraph_meetings, crm_meetings,
+                                      cancelled_meetings = NULL) {
   ms_lead <- as.character(msgraph_meetings$lead_id)  # NA fuer Platzhalter
   # Optional, damit ein Caller ohne Organisator-Spalte nicht bricht: dann ist
   # der Organisator schlicht unbekannt, nicht "es gibt keinen".
@@ -223,8 +238,30 @@ assemble_unified_meetings <- function(msgraph_meetings, crm_meetings) {
   base_rep   <- as.character(msgraph_meetings$contact_id)
   base_start <- msgraph_meetings$event_start
 
+  # Lead x day -> reason of a cancelled meeting without a call, see the
+  # roxygen block above.
+  abgesagt_grund <- if (is.null(cancelled_meetings) || nrow(cancelled_meetings) == 0) {
+    character(0)
+  } else {
+    stats::setNames(as.character(cancelled_meetings$exclusion_reason),
+                    paste(as.character(cancelled_meetings$lead_id),
+                          as.Date(cancelled_meetings$event_date)))
+  }
+
   netto_neu <- function(cm) {
     fl <- crm_status_flags(cm$meeting_status)
+    grund <- NA_character_
+    # External-tool tasks (Zoom, Webex, ...) never take part in the calendar
+    # match: a cancelled Teams invite next to them says nothing about them.
+    if (cm$meeting_status == "unbekannt" && !is.na(cm$lead_id) &&
+        !isTRUE(cm$is_external_tool)) {
+      grund <- unname(abgesagt_grund[paste(as.character(cm$lead_id), as.Date(cm$event_date))])
+    }
+    if (!is.na(grund)) {
+      fl <- list(is_no_show = TRUE, excluded = TRUE)
+    } else if (fl$excluded) {
+      grund <- paste0("crm_", cm$meeting_status)
+    }
     data.frame(
       meeting_key = paste0("crm_", cm$crm_task_id), source = "crm_task",
       event_date = cm$event_date, contact_id = as.character(cm$contact_id),
@@ -232,7 +269,7 @@ assemble_unified_meetings <- function(msgraph_meetings, crm_meetings) {
       is_no_show = fl$is_no_show, no_show_source = "crm_only",
       meeting_status = cm$meeting_status, meeting_tool = cm$meeting_tool, meeting_type = cm$meeting_type,
       is_external_tool = cm$is_external_tool, excluded = fl$excluded,
-      exclusion_reason = if (fl$excluded) paste0("crm_", cm$meeting_status) else NA_character_,
+      exclusion_reason = grund,
       is_short_lived_event = FALSE, is_responsible = TRUE,
       original_created_at = cm$original_created_at, event_id = NA_character_,
       # Ein CRM-Task kennt keinen Organisator. Das ist etwas anderes als ein
@@ -837,7 +874,8 @@ update_sales_meetings_unified <- function(con) {
     meeting_status = vc$meeting_status, is_external_tool = vc$is_external_tool,
     original_created_at = vc$task_created_at, stringsAsFactors = FALSE)
 
-  rows <- assemble_unified_meetings(msgraph_meetings, crm_meetings)
+  rows <- assemble_unified_meetings(msgraph_meetings, crm_meetings,
+                                    load_cancelled_meetings_without_call(con))
 
   # ID-Spalten (im Assemble character) auf integer64 (=bigint) casten; NA -> NULL.
   rows$contact_id           <- bit64::as.integer64(rows$contact_id)

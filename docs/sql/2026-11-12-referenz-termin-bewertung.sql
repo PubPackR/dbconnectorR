@@ -19,11 +19,15 @@
 --   stattgefunden                     vergangen, nicht ausgeschlossen, kein No-Show
 --   bewertbar                         vergangen und Anwesenheit messbar
 --   eigener_termin                    zaehlt als gelegter Termin
+--   calendar_status, teams_status,    the input signals of the rules above, unchanged from
+--   crm_outcome                       processed.sales_meetings and sales_meeting_leads
+--                                     (crm_outcome no_task: no CRM task on this lead).
+--                                     Added 30.11.2026, Asana 1221015926715016.
 --
 -- exclusion_reason                   Bedeutung                                       eigener_termin  bewertbar
 --   verschoben                       abgesagte Haelfte einer Verlegung                nein            ja
 --   abgesagt                         abgesagt oder verschwunden, ohne Teams-Call,     nein            ja
---                                    ohne CRM-Task
+--                                    ohne CRM-Task oder mit CRM-Task ohne Ausgang
 --   ohne_teams_meeting               aktiv, ohne Teams-Meeting, ohne CRM-Task         nein            ja
 --   externer_organisator             aktiv, Kunde organisiert, kein Teams-Call bei    nein            ja
 --                                    uns, ohne CRM-Task
@@ -78,7 +82,8 @@ zeile AS (
 -- ohne_teams_meeting und externer_organisator bewertet heute niemand: Mit CRM-Task zaehlen
 -- sie allein ueber den CRM-Ausgang wie eine CRM-Zeile, ohne Task tragen sie die Art als
 -- Grund. externer_organisator: Der Kunde laedt in sein eigenes Teams-Meeting ein, einen
--- Anwesenheitsbericht dazu bekommen wir nie.
+-- Anwesenheitsbericht dazu bekommen wir nie. verschoben and abgesagt follow the CRM outcome
+-- only when it is documented, see crm_entscheidet.
 art AS (
   SELECT z.*,
     CASE
@@ -105,7 +110,16 @@ basis AS (
       WHEN a.teams_status = 'future'                                  THEN 'termin_in_zukunft'
       WHEN a.teams_status = 'old_tenant'                              THEN 'alt_tenant_join_url'
       WHEN a.teams_status = 'not_retrievable'                         THEN 'online_meeting_nicht_abrufbar'
-    END AS basis_grund
+    END AS basis_grund,
+    -- Whether the CRM outcome alone decides the row. A cancellation in Outlook without a
+    -- call is a clear signal: a CRM task without an outcome does not overrule it, only a
+    -- documented held, no_show or cancelled does (30.11.2026, Asana 1221015926715016).
+    -- ohne_teams_meeting and externer_organisator stay as before: nothing there can be
+    -- measured, and a task without an outcome counts as held (ADR 0015).
+    (a.art = 'crm'
+     OR (a.art IN ('ohne_teams_meeting', 'externer_organisator') AND a.crm_outcome <> 'no_task')
+     OR (a.art IN ('abgesagt', 'verschoben')
+         AND a.crm_outcome IN ('held', 'no_show', 'cancelled'))) AS crm_entscheidet
   FROM art a
 ),
 
@@ -113,7 +127,7 @@ bewertung AS (
   SELECT b.*,
     CASE
       -- CRM-Zeilen und Zeilen ohne heutige Bewertung mit CRM-Task: allein der CRM-Ausgang.
-      WHEN b.art = 'crm' OR (b.art <> 'kalender' AND b.crm_outcome <> 'no_task') THEN
+      WHEN b.crm_entscheidet THEN
         CASE b.crm_outcome WHEN 'no_show' THEN true WHEN 'cancelled' THEN NULL ELSE false END
       WHEN b.art <> 'kalender' THEN b.basis_no_show
       -- Kalenderzeilen: Ein dokumentierter Ausgang gewinnt. Ohne Ausgang entscheidet Teams,
@@ -127,7 +141,7 @@ bewertung AS (
     END AS is_no_show,
     CASE
       WHEN b.crm_outcome = 'cancelled' THEN 'crm_storniert'
-      WHEN b.art = 'crm' OR (b.art <> 'kalender' AND b.crm_outcome <> 'no_task') THEN NULL
+      WHEN b.crm_entscheidet THEN NULL
       WHEN b.art <> 'kalender' THEN b.art
       -- Ein CRM-Ausgang hebt nur die Gruende auf, bei denen Teams nichts messen konnte.
       WHEN b.basis_grund IN ('alt_tenant_join_url', 'online_meeting_nicht_abrufbar')
@@ -156,6 +170,9 @@ SELECT
   (w.exclusion_reason IS NULL
    OR w.exclusion_reason NOT IN ('verschoben', 'abgesagt', 'ohne_teams_meeting',
                                  'externer_organisator', 'zu_viele_interne',
-                                 'duplikat_event')) AS eigener_termin
+                                 'duplikat_event')) AS eigener_termin,
+  w.calendar_status,
+  w.teams_status,
+  w.crm_outcome
 FROM bewertung w
 CROSS JOIN heute h
