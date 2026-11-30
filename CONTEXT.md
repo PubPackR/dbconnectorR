@@ -208,6 +208,8 @@ links), offline meeting.
 **Own meeting**:
 A meeting record that stands for an appointment of its own and therefore counts
 as booked. Not own are the cancelled half of a rescheduled meeting, a duplicate,
-an internal meeting, a calendar row cancelled without any session, and a meeting
-without Teams meeting that no CRM VC-task vouches for.
+an internal meeting, a calendar row cancelled without any session, a meeting
+without Teams meeting that no CRM VC-task vouches for, and a CRM VC-task without
+outcome whose calendar meeting was cancelled without any session (since
+30.11.2026: a task without outcome does not overrule a clear cancellation).
 _Avoid_: Valid meeting, real meeting.

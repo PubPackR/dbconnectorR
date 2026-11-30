@@ -4,7 +4,11 @@
 \alias{assemble_unified_meetings}
 \title{Baut die vereinheitlichte Meeting-Menge (rein, kein DB-Zugriff)}
 \usage{
-assemble_unified_meetings(msgraph_meetings, crm_meetings)
+assemble_unified_meetings(
+  msgraph_meetings,
+  crm_meetings,
+  cancelled_meetings = NULL
+)
 }
 \arguments{
 \item{msgraph_meetings}{data.frame mit call_event_mapping_id, lead_id,
@@ -18,6 +22,10 @@ bleibt wie ohne diese Regel).}
 \item{crm_meetings}{data.frame mit crm_task_id, lead_id, event_date,
 precise_time, contact_id (Rep), meeting_tool, meeting_type, meeting_status,
 is_external_tool, original_created_at.}
+
+\item{cancelled_meetings}{NULL or data.frame from
+\code{\link[=cancelled_meetings_without_call]{cancelled_meetings_without_call()}} with lead_id, event_date and
+exclusion_reason. NULL leaves every net-new task as it was.}
 }
 \value{
 data.frame im Schema von processed.sales_meetings_unified (+ intern
@@ -63,4 +71,15 @@ und \code{unbekannt} gelten als stattgefunden, \code{no_show} als No-Show, der
 Ausschluss faellt (\code{excluded = FALSE}, \code{exclusion_reason = NA}). \code{storniert}
 bleibt als \code{crm_storniert} ausgeschlossen. Andere Lead-Zeilen desselben
 Meetings bleiben unberuehrt.
+
+\strong{Cancelled in Outlook, no outcome in the CRM} (Asana 1221015926715016).
+A task with status \code{unbekannt} that finds no calendar row would become a
+net-new row that counts as held. When \code{cancelled_meetings} holds a
+cancelled, vanished or rescheduled meeting without a call for the task's
+lead and day, the row is excluded instead, with the reason \code{abgesagt} or
+\code{verschoben} and \code{is_no_show = TRUE}, as in the Metabase model
+"Termin-Bewertung". Only a documented outcome (\code{show_up}, \code{no_show},
+\code{storniert}) still decides such a task. ADR 0015 is untouched: it concerns
+active meetings whose attendance cannot be measured, and those are calendar
+rows the task does match.
 }

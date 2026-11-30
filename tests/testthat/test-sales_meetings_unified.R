@@ -695,3 +695,83 @@ test_that("Lead-Ableitung traegt integer64-IDs aus der DB", {
   res <- meeting_leads_aus_teilnehmern(tn, maps)
   expect_setequal(paste(res$call_event_mapping_id, res$lead_id), c("1 4000000001", "4 800"))
 })
+
+# ---- Cancelled in Outlook, no outcome in the CRM (Asana 1221015926715016) ---- #
+
+abgesagt <- function(lead, date, grund = "abgesagt") data.frame(
+  lead_id = as.character(lead), event_date = as.Date(date),
+  exclusion_reason = grund, event_id = "e99", stringsAsFactors = FALSE)
+
+test_that("net-new task without outcome on a cancelled meeting is excluded, not held", {
+  res <- assemble_unified_meetings(mk_msgraph(),
+           mk_crm(list(crm_row(40, 77L, "2026-08-02", "teams", "unbekannt", FALSE))),
+           abgesagt(77L, "2026-08-02"))
+  r <- res[res$meeting_key == "crm_40", ]
+  expect_true(r$excluded)
+  expect_equal(r$exclusion_reason, "abgesagt")
+  expect_true(r$is_no_show)
+  expect_equal(r$meeting_status, "unbekannt")
+  expect_equal(r$no_show_source, "crm_only")
+})
+
+test_that("a rescheduled meeting gives the reason verschoben", {
+  res <- assemble_unified_meetings(mk_msgraph(),
+           mk_crm(list(crm_row(41, 77L, "2026-08-02", "teams", "unbekannt", FALSE))),
+           abgesagt(77L, "2026-08-02", "verschoben"))
+  expect_equal(res[res$meeting_key == "crm_41", ]$exclusion_reason, "verschoben")
+})
+
+test_that("a documented outcome still overrules the cancellation", {
+  ab <- abgesagt(77L, "2026-08-02")
+  held <- assemble_unified_meetings(mk_msgraph(),
+            mk_crm(list(crm_row(42, 77L, "2026-08-02", "teams", "show_up", FALSE))), ab)
+  r <- held[held$meeting_key == "crm_42", ]
+  expect_false(r$excluded)
+  expect_false(r$is_no_show)
+  ns <- assemble_unified_meetings(mk_msgraph(),
+          mk_crm(list(crm_row(43, 77L, "2026-08-02", "teams", "no_show", FALSE))), ab)
+  r <- ns[ns$meeting_key == "crm_43", ]
+  expect_false(r$excluded)
+  expect_true(r$is_no_show)
+  st <- assemble_unified_meetings(mk_msgraph(),
+          mk_crm(list(crm_row(44, 77L, "2026-08-02", "teams", "storniert", FALSE))), ab)
+  expect_equal(st[st$meeting_key == "crm_44", ]$exclusion_reason, "crm_storniert")
+})
+
+test_that("another lead or another day keeps the task held", {
+  ab <- abgesagt(77L, "2026-08-02")
+  res <- assemble_unified_meetings(mk_msgraph(),
+           mk_crm(list(crm_row(45, 78L, "2026-08-02", "teams", "unbekannt", FALSE),
+                       crm_row(46, 77L, "2026-08-03", "teams", "unbekannt", FALSE))), ab)
+  expect_false(any(res$excluded[res$meeting_key %in% c("crm_45", "crm_46")]))
+})
+
+test_that("a task that matches an active calendar row is not touched by a cancellation", {
+  # Lead 10 has an active meeting on 2026-07-01 (mk_msgraph). An own invitation
+  # next to a deleted Bookings copy looks like this (Q25).
+  res <- assemble_unified_meetings(mk_msgraph(),
+           mk_crm(list(crm_row(47, 10L, "2026-07-01", "teams", "unbekannt", FALSE))),
+           abgesagt(10L, "2026-07-01"))
+  expect_false("crm_47" %in% res$meeting_key)
+  expect_false(res[res$meeting_key == "msgraph_10_10", ]$excluded)
+})
+
+test_that("a task without lead never meets a cancellation", {
+  res <- assemble_unified_meetings(mk_msgraph(),
+           mk_crm(list(crm_row(48, NA_integer_, "2026-08-02", "teams", "unbekannt", FALSE))),
+           abgesagt(77L, "2026-08-02"))
+  expect_false(res[res$meeting_key == "crm_48", ]$excluded)
+})
+
+test_that("integer64 lead ids from the DB find the cancellation", {
+  crm <- mk_crm(list(crm_row(49, 77L, "2026-08-02", "teams", "unbekannt", FALSE)))
+  crm$lead_id <- bit64::as.integer64(crm$lead_id)
+  res <- assemble_unified_meetings(mk_msgraph(), crm, abgesagt("77", "2026-08-02"))
+  expect_equal(res[res$meeting_key == "crm_49", ]$exclusion_reason, "abgesagt")
+})
+
+test_that("without cancelled meetings the result is unchanged", {
+  crm <- mk_crm(list(crm_row(50, 77L, "2026-08-02", "teams", "unbekannt", FALSE)))
+  expect_identical(assemble_unified_meetings(mk_msgraph(), crm),
+                   assemble_unified_meetings(mk_msgraph(), crm, abgesagt(1L, "2026-01-01")[0, ]))
+})
