@@ -7,11 +7,11 @@
 graph_collect(url, token, query = NULL)
 }
 \arguments{
-\item{url}{Voll-URL.}
+\item{url}{Full URL.}
 
-\item{token}{Provider-Closure oder String.}
+\item{token}{Provider closure or string.}
 
-\item{query}{optionale Query-Liste.}
+\item{query}{Optional query list.}
 }
 \value{
 list(status, error, value)
