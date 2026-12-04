@@ -1,9 +1,10 @@
-# Unit tests for graph_get(): request timeout and retry on transport errors.
+# Unit tests for graph_get(): stall detection and retry on transport errors.
 # httr is mocked, so these run offline with no credentials or network.
 
 # --- fakes -------------------------------------------------------------------
 # Each GET pops the next step; a step that is a condition is raised, anything
-# else is returned as the response. `calls` records what each GET received.
+# else is returned as the response. `state$n` counts the calls, `state$args` keeps
+# what each GET received.
 make_graph_get_fake <- function(steps) {
   state <- new.env(parent = emptyenv())
   state$n <- 0
@@ -61,18 +62,38 @@ test_that("an HTTP error response is returned to the caller without a retry", {
   }
 })
 
-test_that("every request carries a timeout", {
+test_that("every request aborts on a stall but carries no total timeout", {
   fake <- make_graph_get_fake(list(ok))
-  run_graph_get(fake, timeout_seconds = 7)
+  run_graph_get(fake, stall_seconds = 7)
   configs <- Filter(function(a) inherits(a, "request"), fake$state$args[[1]])
-  timeouts <- unlist(lapply(configs, function(cfg) cfg$options$timeout_ms))
-  expect_equal(timeouts, 7000)
+  options <- do.call(c, lapply(configs, function(cfg) cfg$options))
+  expect_equal(options$low_speed_time, 7)
+  expect_equal(options$low_speed_limit, 1)
+  expect_equal(options$connecttimeout, 7)
+  # A total timeout would also cut off a slow response that still delivers data.
+  expect_null(options$timeout_ms)
+  expect_null(options$timeout)
 })
 
 test_that("an R time limit is passed on instead of being retried", {
   fake <- make_graph_get_fake(list(simpleError("reached elapsed time limit")))
   expect_error(run_graph_get(fake), "reached elapsed time limit")
   expect_equal(fake$state$n, 1)
+})
+
+test_that("a translated R time limit is passed on as well", {
+  withr::local_envvar(LANGUAGE = "de")
+  translated <- gettext("reached elapsed time limit", domain = "R")
+  skip_if(identical(translated, "reached elapsed time limit"), "R has no German message catalogue here")
+  fake <- make_graph_get_fake(list(simpleError(translated)))
+  expect_error(run_graph_get(fake), translated, fixed = TRUE)
+  expect_equal(fake$state$n, 1)
+})
+
+test_that("max_tries below 1 is rejected before any request", {
+  fake <- make_graph_get_fake(list(ok))
+  expect_error(run_graph_get(fake, max_tries = 0), "max_tries must be at least 1")
+  expect_equal(fake$state$n, 0)
 })
 
 test_that("a token provider is asked again for each attempt", {

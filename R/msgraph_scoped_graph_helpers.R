@@ -1,44 +1,54 @@
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
-#' Single Graph GET with a request timeout and retries on transport errors
+#' Single Graph GET that aborts a stalled request and retries transport errors
 #'
 #' A request that gets no HTTP response (stalled connection, connection reset,
-#' DNS failure) is aborted after `timeout_seconds` and repeated with exponential
-#' backoff. Any HTTP response, including 4xx and 5xx, is returned to the caller
-#' unchanged and is not retried here. When every attempt fails, the function
-#' stops, so an unattended job still fails loudly.
+#' DNS failure) is repeated with exponential backoff. A request counts as
+#' stalled when no connection is established within `stall_seconds` or when no
+#' data arrives for `stall_seconds`; a slow response that keeps delivering data
+#' is not cut off. Any HTTP response, including 4xx and 5xx, is returned to the
+#' caller unchanged and is not retried here. When every attempt fails, the
+#' function stops, so an unattended job still fails loudly.
 #'
 #' @param url Full URL.
 #' @param token Provider closure or string.
 #' @param query Optional query list.
-#' @param timeout_seconds Maximum seconds for one request before it is aborted.
-#' @param max_tries Number of attempts before the function stops.
+#' @param stall_seconds Seconds without a connection or without incoming data
+#'   after which one request is aborted. curl's own default is 600.
+#' @param max_tries Number of attempts before the function stops, at least 1.
 #' @param delay Seconds to wait before the second attempt, doubled for each
 #'   further one.
 #' @return list(status, content)
 #' @export
-graph_get <- function(url, token, query = NULL, timeout_seconds = 60, max_tries = 3, delay = 2) {
+graph_get <- function(url, token, query = NULL, stall_seconds = 60, max_tries = 3, delay = 2) {
   # ---- start ---- #
+  stopifnot("max_tries must be at least 1" = is.numeric(max_tries) && length(max_tries) == 1 && max_tries >= 1)
+  # An R time limit (setTimeLimit, e.g. a job's hard timeout) is not a transport
+  # error. R translates its message, so compare against the session's wording too.
+  limit_messages <- c("reached elapsed time limit", "reached CPU time limit")
+  limit_messages <- unique(c(limit_messages, gettext(limit_messages, domain = "R")))
+  stall_guard <- httr::config(connecttimeout = stall_seconds, low_speed_limit = 1,
+                              low_speed_time = stall_seconds)
   resp <- NULL
   for (attempt in seq_len(max_tries)) {
     bearer <- if (is.function(token)) token() else token
     headers <- httr::add_headers(Authorization = paste("Bearer", bearer))
     resp <- tryCatch(
-      if (is.null(query)) httr::GET(url, headers, httr::timeout(timeout_seconds))
-      else httr::GET(url, query = query, headers, httr::timeout(timeout_seconds)),
+      if (is.null(query)) httr::GET(url, headers, stall_guard)
+      else httr::GET(url, query = query, headers, stall_guard),
       error = function(e) e)
     if (!inherits(resp, "error")) break
-    # An R time limit (setTimeLimit, e.g. a job's hard timeout) is not a transport
-    # error: pass it on instead of retrying against a limit that already expired.
-    if (grepl("time limit", conditionMessage(resp), fixed = TRUE)) stop(resp)
+    failure <- trimws(conditionMessage(resp))
+    # Pass a time limit on instead of retrying against a limit that already expired.
+    if (any(vapply(limit_messages, grepl, logical(1), x = failure, fixed = TRUE))) stop(resp)
     endpoint <- sub("\\?.*$", "", url)
     if (attempt == max_tries) {
-      stop(sprintf("Graph request failed after %d attempts: %s (%s)",
-                   max_tries, trimws(conditionMessage(resp)), endpoint), call. = FALSE)
+      stop(sprintf("Graph request failed after %d attempts: %s (%s)", max_tries, failure, endpoint),
+           call. = FALSE)
     }
     wait <- delay * 2 ^ (attempt - 1)
     message(sprintf("Graph request attempt %d of %d failed: %s (%s). Retrying in %s seconds.",
-                    attempt, max_tries, trimws(conditionMessage(resp)), endpoint, wait))
+                    attempt, max_tries, failure, endpoint, wait))
     Sys.sleep(wait)
   }
   list(status = httr::status_code(resp),

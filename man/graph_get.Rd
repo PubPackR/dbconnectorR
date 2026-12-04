@@ -2,13 +2,13 @@
 % Please edit documentation in R/msgraph_scoped_graph_helpers.R
 \name{graph_get}
 \alias{graph_get}
-\title{Single Graph GET with a request timeout and retries on transport errors}
+\title{Single Graph GET that aborts a stalled request and retries transport errors}
 \usage{
 graph_get(
   url,
   token,
   query = NULL,
-  timeout_seconds = 60,
+  stall_seconds = 60,
   max_tries = 3,
   delay = 2
 )
@@ -20,9 +20,10 @@ graph_get(
 
 \item{query}{Optional query list.}
 
-\item{timeout_seconds}{Maximum seconds for one request before it is aborted.}
+\item{stall_seconds}{Seconds without a connection or without incoming data
+after which one request is aborted. curl's own default is 600.}
 
-\item{max_tries}{Number of attempts before the function stops.}
+\item{max_tries}{Number of attempts before the function stops, at least 1.}
 
 \item{delay}{Seconds to wait before the second attempt, doubled for each
 further one.}
@@ -32,8 +33,10 @@ list(status, content)
 }
 \description{
 A request that gets no HTTP response (stalled connection, connection reset,
-DNS failure) is aborted after \code{timeout_seconds} and repeated with exponential
-backoff. Any HTTP response, including 4xx and 5xx, is returned to the caller
-unchanged and is not retried here. When every attempt fails, the function
-stops, so an unattended job still fails loudly.
+DNS failure) is repeated with exponential backoff. A request counts as
+stalled when no connection is established within \code{stall_seconds} or when no
+data arrives for \code{stall_seconds}; a slow response that keeps delivering data
+is not cut off. Any HTTP response, including 4xx and 5xx, is returned to the
+caller unchanged and is not retried here. When every attempt fails, the
+function stops, so an unattended job still fails loudly.
 }
