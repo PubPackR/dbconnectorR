@@ -1,16 +1,46 @@
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
-#' Einzelner Graph-GET
-#' @param url Voll-URL.
-#' @param token Provider-Closure oder String.
-#' @param query optionale Query-Liste.
+#' Single Graph GET with a request timeout and retries on transport errors
+#'
+#' A request that gets no HTTP response (stalled connection, connection reset,
+#' DNS failure) is aborted after `timeout_seconds` and repeated with exponential
+#' backoff. Any HTTP response, including 4xx and 5xx, is returned to the caller
+#' unchanged and is not retried here. When every attempt fails, the function
+#' stops, so an unattended job still fails loudly.
+#'
+#' @param url Full URL.
+#' @param token Provider closure or string.
+#' @param query Optional query list.
+#' @param timeout_seconds Maximum seconds for one request before it is aborted.
+#' @param max_tries Number of attempts before the function stops.
+#' @param delay Seconds to wait before the second attempt, doubled for each
+#'   further one.
 #' @return list(status, content)
 #' @export
-graph_get <- function(url, token, query = NULL) {
+graph_get <- function(url, token, query = NULL, timeout_seconds = 60, max_tries = 3, delay = 2) {
   # ---- start ---- #
-  bearer <- if (is.function(token)) token() else token
-  resp <- if (is.null(query)) httr::GET(url, httr::add_headers(Authorization = paste("Bearer", bearer)))
-          else httr::GET(url, query = query, httr::add_headers(Authorization = paste("Bearer", bearer)))
+  resp <- NULL
+  for (attempt in seq_len(max_tries)) {
+    bearer <- if (is.function(token)) token() else token
+    headers <- httr::add_headers(Authorization = paste("Bearer", bearer))
+    resp <- tryCatch(
+      if (is.null(query)) httr::GET(url, headers, httr::timeout(timeout_seconds))
+      else httr::GET(url, query = query, headers, httr::timeout(timeout_seconds)),
+      error = function(e) e)
+    if (!inherits(resp, "error")) break
+    # An R time limit (setTimeLimit, e.g. a job's hard timeout) is not a transport
+    # error: pass it on instead of retrying against a limit that already expired.
+    if (grepl("time limit", conditionMessage(resp), fixed = TRUE)) stop(resp)
+    endpoint <- sub("\\?.*$", "", url)
+    if (attempt == max_tries) {
+      stop(sprintf("Graph request failed after %d attempts: %s (%s)",
+                   max_tries, trimws(conditionMessage(resp)), endpoint), call. = FALSE)
+    }
+    wait <- delay * 2 ^ (attempt - 1)
+    message(sprintf("Graph request attempt %d of %d failed: %s (%s). Retrying in %s seconds.",
+                    attempt, max_tries, trimws(conditionMessage(resp)), endpoint, wait))
+    Sys.sleep(wait)
+  }
   list(status = httr::status_code(resp),
        content = httr::content(resp, as = "parsed", type = "application/json"))
 }

@@ -2,20 +2,38 @@
 % Please edit documentation in R/msgraph_scoped_graph_helpers.R
 \name{graph_get}
 \alias{graph_get}
-\title{Einzelner Graph-GET}
+\title{Single Graph GET with a request timeout and retries on transport errors}
 \usage{
-graph_get(url, token, query = NULL)
+graph_get(
+  url,
+  token,
+  query = NULL,
+  timeout_seconds = 60,
+  max_tries = 3,
+  delay = 2
+)
 }
 \arguments{
-\item{url}{Voll-URL.}
+\item{url}{Full URL.}
 
-\item{token}{Provider-Closure oder String.}
+\item{token}{Provider closure or string.}
 
-\item{query}{optionale Query-Liste.}
+\item{query}{Optional query list.}
+
+\item{timeout_seconds}{Maximum seconds for one request before it is aborted.}
+
+\item{max_tries}{Number of attempts before the function stops.}
+
+\item{delay}{Seconds to wait before the second attempt, doubled for each
+further one.}
 }
 \value{
 list(status, content)
 }
 \description{
-Einzelner Graph-GET
+A request that gets no HTTP response (stalled connection, connection reset,
+DNS failure) is aborted after \code{timeout_seconds} and repeated with exponential
+backoff. Any HTTP response, including 4xx and 5xx, is returned to the caller
+unchanged and is not retried here. When every attempt fails, the function
+stops, so an unattended job still fails loudly.
 }
