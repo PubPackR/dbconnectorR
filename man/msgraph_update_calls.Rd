@@ -41,7 +41,9 @@ No return value. Updates database tables with new call records and participants.
 Retrieves new call records from MSGraph since the last update, processes them, and updates relevant database tables.
 }
 \examples{
-msgraph_update_calls(con, access_token)
-msgraph_update_calls(con, access_token, days_back = 30)
-msgraph_update_calls(con, access_token, user_id = c(23, 47, 89))
+\dontrun{
+  msgraph_update_calls(con, access_token)
+  msgraph_update_calls(con, access_token, days_back = 30)
+  msgraph_update_calls(con, access_token, user_id = c(23, 47, 89))
+}
 }

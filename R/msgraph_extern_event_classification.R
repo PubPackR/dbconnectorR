@@ -46,8 +46,10 @@
 #'
 #' @export
 #' @examples
-#' update_extern_event_classification(con)
-#' update_extern_event_classification(con, min_date = as.Date("2025-05-01"))
+#' \dontrun{
+#'   update_extern_event_classification(con)
+#'   update_extern_event_classification(con, min_date = as.Date("2025-05-01"))
+#' }
 update_extern_event_classification <- function(con, min_date = Sys.Date() - 90, use_date_filter = FALSE,
                                                tenant_id = NULL, now_utc = Sys.time()) {
 

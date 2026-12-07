@@ -9,7 +9,9 @@
 #'
 #' @export
 #' @examples
-#' msgraph_update_users(access_token, con)
+#' \dontrun{
+#'   msgraph_update_users(access_token, con)
+#' }
 msgraph_update_users <- function(con, access_token) {
 
   all_users <- retrieve_all_users(access_token)

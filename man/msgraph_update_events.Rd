@@ -38,7 +38,9 @@ No return value. Updates database tables with new calendar events and participan
 Retrieves calendar events for users from MSGraph since a given start date, processes them, and updates relevant database tables.
 }
 \examples{
-msgraph_update_events(con, access_token, startDate)
-msgraph_update_events(con, access_token, startDate, user_id = 23)
-msgraph_update_events(con, access_token, startDate, user_id = c(23, 47, 89))
+\dontrun{
+  msgraph_update_events(con, access_token, startDate)
+  msgraph_update_events(con, access_token, startDate, user_id = 23)
+  msgraph_update_events(con, access_token, startDate, user_id = c(23, 47, 89))
+}
 }

@@ -44,5 +44,7 @@ Match zu bestehenden Calendar-Events erfolgt über die Teams-\code{meeting_id};
 wenn kein Match → neue Event-Row mit \code{msgraph_ical_uid = "booking:<id>"}.
 }
 \examples{
-msgraph_update_booking_appointments(con, access_token, startDate)
+\dontrun{
+  msgraph_update_booking_appointments(con, access_token, startDate)
+}
 }

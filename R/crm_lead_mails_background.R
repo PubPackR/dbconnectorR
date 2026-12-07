@@ -24,7 +24,9 @@ extract_emails <- function(text) {
 #'
 #' @export
 #' @examples
-#' crm_update_lead_mails_background(con)
+#' \dontrun{
+#'   crm_update_lead_mails_background(con)
+#' }
 crm_update_lead_mails_background <- function(con) {
   persons <- dplyr::tbl(con, I("raw.crm_leads")) %>%
     dplyr::filter(!is_deleted) %>%

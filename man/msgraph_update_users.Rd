@@ -20,5 +20,7 @@ NULL. Upserts user data into the database.
 Retrieve and upsert all users from MS Graph to PostgreSQL
 }
 \examples{
-msgraph_update_users(access_token, con)
+\dontrun{
+  msgraph_update_users(access_token, con)
+}
 }

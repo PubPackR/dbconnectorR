@@ -16,5 +16,7 @@ No return value. Updates relevant tables in the database.
 This function processes CRM lead email addresses, extracting, cleaning, and matching them with MS Graph contacts.
 }
 \examples{
-crm_update_lead_mails_background(con)
+\dontrun{
+  crm_update_lead_mails_background(con)
+}
 }
