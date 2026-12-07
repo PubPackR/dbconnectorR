@@ -28,7 +28,57 @@ crm_update_lead_names <- function(con, crm_key, is_daily = TRUE) {
     dplyr::slice_tail(n = 1) %>%
     dplyr::ungroup()
 
-  Billomatics::postgres_upsert_data(con, schema = "raw", table = "crm_lead_names", data = lead_names_clean, match_cols = c("lead_id", "name_added_at"))
+  result <- Billomatics::postgres_upsert_data(con, schema = "raw", table = "crm_lead_names", data = lead_names_clean, match_cols = c("lead_id", "name_added_at"))
+
+  # The daily run only sees renames, so a lead that was never renamed got no row at all.
+  # Every run therefore writes the current name of each lead without any row, valid from
+  # its creation.
+  leads <- dplyr::tbl(con, I("raw.crm_leads")) %>%
+    dplyr::select(id, lead_first_name, lead_name, lead_created_at) %>%
+    dplyr::collect()
+
+  named_lead_ids <- dplyr::tbl(con, I("raw.crm_lead_names")) %>%
+    dplyr::distinct(lead_id) %>%
+    dplyr::collect() %>%
+    dplyr::pull(lead_id)
+
+  initial_names <- build_initial_lead_names(leads, named_lead_ids)
+  message("crm_update_lead_names: initial names written for ", nrow(initial_names), " leads without a name history")
+
+  if (nrow(initial_names) > 0) {
+    Billomatics::postgres_upsert_data(con, schema = "raw", table = "crm_lead_names", data = initial_names, match_cols = c("lead_id", "name_added_at"))
+  }
+
+  invisible(result)
+}
+
+#' Build initial name rows for leads without any name history
+#'
+#' A lead that was never renamed has no row in `raw.crm_lead_names` after a daily run.
+#' This builds one row per such lead from its current name in `raw.crm_leads`, valid
+#' from the lead's creation and not removed.
+#'
+#' @param leads Data frame with `id`, `lead_first_name`, `lead_name`, `lead_created_at`
+#'   (from `raw.crm_leads`).
+#' @param named_lead_ids Lead ids that already have at least one row in
+#'   `raw.crm_lead_names`.
+#' @return Tibble with the columns of `raw.crm_lead_names`: `lead_id`, `first_name_new`,
+#'   `name_new`, `name_added_at`, `name_removed_at`. Leads without any name are left out.
+#' @keywords internal
+build_initial_lead_names <- function(leads, named_lead_ids) {
+  # ---- start ---- #
+
+  leads %>%
+    dplyr::filter(!id %in% named_lead_ids) %>%
+    dplyr::filter((!is.na(lead_name) & lead_name != "") |
+                    (!is.na(lead_first_name) & lead_first_name != "")) %>%
+    dplyr::transmute(
+      lead_id         = as.integer(id),
+      first_name_new  = lead_first_name,
+      name_new        = lead_name,
+      name_added_at   = lead_created_at,
+      name_removed_at = as.POSIXct(NA, tz = "UTC")
+    )
 }
 
 download_and_enrich_lead_names <- function(con, crm_key, last_update_lead_names = NA, daily_download = TRUE) {
