@@ -24,9 +24,11 @@
 #' @export
 #'
 #' @examples
-#' msgraph_update_calls(con, access_token)
-#' msgraph_update_calls(con, access_token, days_back = 30)
-#' msgraph_update_calls(con, access_token, user_id = c(23, 47, 89))
+#' \dontrun{
+#'   msgraph_update_calls(con, access_token)
+#'   msgraph_update_calls(con, access_token, days_back = 30)
+#'   msgraph_update_calls(con, access_token, user_id = c(23, 47, 89))
+#' }
 msgraph_update_calls <- function(con, access_token, days_back = NULL, user_id = NULL, suppression_pepper = NULL) {
 
   old_calls_file <- dplyr::tbl(con, I("raw.msgraph_calls")) %>% dplyr::collect()

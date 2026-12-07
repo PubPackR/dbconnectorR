@@ -66,6 +66,8 @@ event — are removed, while classifications for events outside the date window
 (\code{use_date_filter = TRUE}) are preserved untouched.
 }
 \examples{
-update_extern_event_classification(con)
-update_extern_event_classification(con, min_date = as.Date("2025-05-01"))
+\dontrun{
+  update_extern_event_classification(con)
+  update_extern_event_classification(con, min_date = as.Date("2025-05-01"))
+}
 }

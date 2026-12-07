@@ -22,5 +22,7 @@ speaker (\code{\link[=count_external_speakers]{count_external_speakers()}}). Tea
 out of the attendance report although they speak in the transcript.
 }
 \examples{
-msgraph_map_calls_events(con)
+\dontrun{
+  msgraph_map_calls_events(con)
+}
 }

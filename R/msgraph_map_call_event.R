@@ -13,7 +13,9 @@
 #'
 #' @export
 #' @examples
-#' msgraph_map_calls_events(con)
+#' \dontrun{
+#'   msgraph_map_calls_events(con)
+#' }
 msgraph_map_calls_events <- function(con) {
   events <- dplyr::tbl(con, I("raw.msgraph_events")) %>% dplyr::collect()
   calls <- dplyr::tbl(con, I("raw.msgraph_calls")) %>% dplyr::collect()

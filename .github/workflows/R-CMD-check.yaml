@@ -1,0 +1,64 @@
+# Runs the test suite and R CMD check on every pull request and every push to main.
+#
+# Nothing here deploys. The host and the Shiny image install dbconnectorR from main in
+# their own run (Shiny-0 shiny-server/internal-packages.yml); a merge is not that run.
+#
+# Secrets: CI holds no credentials. SF_SECRET_BACKEND=env makes secretsR resolve from
+# environment variables, so no test can read a real secret. The tests stub every
+# database write and every Billomatics call with mockery.
+#
+# Billomatics and MSGraph are not on CRAN, and DESCRIPTION has no Remotes field: the
+# host installs both itself, before dbconnectorR. CI installs them from GitHub in
+# extra-packages, so DESCRIPTION, and with it every install outside CI, stays as it is.
+# MSGraph lives in PubPackR/Package-01-MSGraph.
+#
+# error-on "error": a failing test or an R CMD check ERROR fails the run. WARNINGs and
+# NOTEs are reported but do not fail it yet. Tightening this belongs to the
+# code-standards work (Shiny-0 spec docs/specs/2026-12-01-pipeline-reliability.md, W5).
+#
+# No --as-cran: dbconnectorR is not a CRAN package. The flag adds the CRAN incoming
+# check, which is about a submission to CRAN.
+
+name: R-CMD-check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  R-CMD-check:
+    # Ubuntu, like the server and the job images.
+    runs-on: ubuntu-latest
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      SF_SECRET_BACKEND: env
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      # coreNLP imports rJava: pak installs the JDK for it as a system requirement.
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: |
+            any::rcmdcheck
+            github::PubPackR/Billomatics
+            github::PubPackR/Package-01-MSGraph
+          needs: check
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          args: 'c("--no-manual")'
+          error-on: '"error"'
+          upload-snapshots: true

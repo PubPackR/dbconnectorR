@@ -108,9 +108,11 @@ coalesce_show_as <- function(new_participants, existing_show_as, by) {
 #' @export
 #'
 #' @examples
-#' msgraph_update_events(con, access_token, startDate)
-#' msgraph_update_events(con, access_token, startDate, user_id = 23)
-#' msgraph_update_events(con, access_token, startDate, user_id = c(23, 47, 89))
+#' \dontrun{
+#'   msgraph_update_events(con, access_token, startDate)
+#'   msgraph_update_events(con, access_token, startDate, user_id = 23)
+#'   msgraph_update_events(con, access_token, startDate, user_id = c(23, 47, 89))
+#' }
 msgraph_update_events <- function(con, access_token, startDate, user_id = NULL, suppression_pepper = NULL) {
 
   all_users <- dplyr::tbl(con, I("raw.msgraph_users")) %>%
@@ -1103,7 +1105,9 @@ add_sdr_as_booking_organizer <- function(con, all_parts_df) {
 #' @export
 #'
 #' @examples
-#' msgraph_update_booking_appointments(con, access_token, startDate)
+#' \dontrun{
+#'   msgraph_update_booking_appointments(con, access_token, startDate)
+#' }
 msgraph_update_booking_appointments <- function(con, access_token, startDate, suppression_pepper = NULL) {
   # ---- start ---- #
 

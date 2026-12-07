@@ -1,2 +1,6 @@
 ^dbconnectorR\.Rproj$
 ^\.Rproj\.user$
+^\.github$
+^docs$
+^one-off$
+^CONTEXT\.md$
