@@ -28,7 +28,12 @@ crm_update_lead_names <- function(con, crm_key, is_daily = TRUE) {
     dplyr::slice_tail(n = 1) %>%
     dplyr::ungroup()
 
-  result <- Billomatics::postgres_upsert_data(con, schema = "raw", table = "crm_lead_names", data = lead_names_clean, match_cols = c("lead_id", "name_added_at"))
+  # On a day without renames the download is empty; skip the upsert so the initial-name
+  # step below still runs.
+  result <- NULL
+  if (nrow(lead_names_clean) > 0) {
+    result <- Billomatics::postgres_upsert_data(con, schema = "raw", table = "crm_lead_names", data = lead_names_clean, match_cols = c("lead_id", "name_added_at"))
+  }
 
   # The daily run only sees renames, so a lead that was never renamed got no row at all.
   # Every run therefore writes the current name of each lead without any row, valid from
@@ -43,11 +48,10 @@ crm_update_lead_names <- function(con, crm_key, is_daily = TRUE) {
     dplyr::pull(lead_id)
 
   initial_names <- build_initial_lead_names(leads, named_lead_ids)
-  message("crm_update_lead_names: initial names written for ", nrow(initial_names), " leads without a name history")
-
   if (nrow(initial_names) > 0) {
     Billomatics::postgres_upsert_data(con, schema = "raw", table = "crm_lead_names", data = initial_names, match_cols = c("lead_id", "name_added_at"))
   }
+  message("crm_update_lead_names: initial names written for ", nrow(initial_names), " leads without a name history")
 
   invisible(result)
 }
@@ -69,11 +73,14 @@ build_initial_lead_names <- function(leads, named_lead_ids) {
   # ---- start ---- #
 
   leads %>%
-    dplyr::filter(!id %in% named_lead_ids) %>%
+    # raw.crm_leads.id is a bigint and arrives as integer64, raw.crm_lead_names.lead_id is an
+    # integer. Without bit64 attached, %in% and as.integer() on integer64 give wrong results,
+    # so both sides go through character.
+    dplyr::filter(!as.character(id) %in% as.character(named_lead_ids)) %>%
     dplyr::filter((!is.na(lead_name) & lead_name != "") |
                     (!is.na(lead_first_name) & lead_first_name != "")) %>%
     dplyr::transmute(
-      lead_id         = as.integer(id),
+      lead_id         = as.integer(as.character(id)),
       first_name_new  = lead_first_name,
       name_new        = lead_name,
       name_added_at   = lead_created_at,

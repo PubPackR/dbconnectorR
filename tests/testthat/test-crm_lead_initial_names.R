@@ -42,6 +42,16 @@ test_that("the output has the columns and types of raw.crm_lead_names", {
   expect_s3_class(out$name_removed_at, "POSIXct")
 })
 
+test_that("integer64 lead ids from raw.crm_leads match integer ids from raw.crm_lead_names", {
+  skip_if_not_installed("bit64")
+  leads <- mk_leads()
+  leads$id <- bit64::as.integer64(c(20037617, 14614, 3, 4))
+  out <- build_initial_lead_names(leads, named_lead_ids = 14614L)
+
+  expect_type(out$lead_id, "integer")
+  expect_equal(sort(out$lead_id), c(3L, 20037617L))
+})
+
 test_that("no lead without a name row gives an empty table", {
   out <- build_initial_lead_names(mk_leads(), named_lead_ids = c(1L, 2L, 3L, 4L))
   expect_equal(nrow(out), 0)
