@@ -1,16 +1,56 @@
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
-#' Einzelner Graph-GET
-#' @param url Voll-URL.
-#' @param token Provider-Closure oder String.
-#' @param query optionale Query-Liste.
+#' Single Graph GET that aborts a stalled request and retries transport errors
+#'
+#' A request that gets no HTTP response (stalled connection, connection reset,
+#' DNS failure) is repeated with exponential backoff. A request counts as
+#' stalled when no connection is established within `stall_seconds` or when no
+#' data arrives for `stall_seconds`; a slow response that keeps delivering data
+#' is not cut off. Any HTTP response, including 4xx and 5xx, is returned to the
+#' caller unchanged and is not retried here. When every attempt fails, the
+#' function stops, so an unattended job still fails loudly.
+#'
+#' @param url Full URL.
+#' @param token Provider closure or string.
+#' @param query Optional query list.
+#' @param stall_seconds Seconds without a connection or without incoming data
+#'   after which one request is aborted. curl's own default is 600.
+#' @param max_tries Number of attempts before the function stops, at least 1.
+#' @param delay Seconds to wait before the second attempt, doubled for each
+#'   further one.
 #' @return list(status, content)
 #' @export
-graph_get <- function(url, token, query = NULL) {
+graph_get <- function(url, token, query = NULL, stall_seconds = 60, max_tries = 3, delay = 2) {
   # ---- start ---- #
-  bearer <- if (is.function(token)) token() else token
-  resp <- if (is.null(query)) httr::GET(url, httr::add_headers(Authorization = paste("Bearer", bearer)))
-          else httr::GET(url, query = query, httr::add_headers(Authorization = paste("Bearer", bearer)))
+  stopifnot("max_tries must be at least 1" = is.numeric(max_tries) && length(max_tries) == 1 && max_tries >= 1)
+  # An R time limit (setTimeLimit, e.g. a job's hard timeout) is not a transport
+  # error. R translates its message, so compare against the session's wording too.
+  limit_messages <- c("reached elapsed time limit", "reached CPU time limit")
+  limit_messages <- unique(c(limit_messages, gettext(limit_messages, domain = "R")))
+  stall_guard <- httr::config(connecttimeout = stall_seconds, low_speed_limit = 1,
+                              low_speed_time = stall_seconds)
+  resp <- NULL
+  for (attempt in seq_len(max_tries)) {
+    bearer <- if (is.function(token)) token() else token
+    headers <- httr::add_headers(Authorization = paste("Bearer", bearer))
+    resp <- tryCatch(
+      if (is.null(query)) httr::GET(url, headers, stall_guard)
+      else httr::GET(url, query = query, headers, stall_guard),
+      error = function(e) e)
+    if (!inherits(resp, "error")) break
+    failure <- trimws(conditionMessage(resp))
+    # Pass a time limit on instead of retrying against a limit that already expired.
+    if (any(vapply(limit_messages, grepl, logical(1), x = failure, fixed = TRUE))) stop(resp)
+    endpoint <- sub("\\?.*$", "", url)
+    if (attempt == max_tries) {
+      stop(sprintf("Graph request failed after %d attempts: %s (%s)", max_tries, failure, endpoint),
+           call. = FALSE)
+    }
+    wait <- delay * 2 ^ (attempt - 1)
+    message(sprintf("Graph request attempt %d of %d failed: %s (%s). Retrying in %s seconds.",
+                    attempt, max_tries, failure, endpoint, wait))
+    Sys.sleep(wait)
+  }
   list(status = httr::status_code(resp),
        content = httr::content(resp, as = "parsed", type = "application/json"))
 }
