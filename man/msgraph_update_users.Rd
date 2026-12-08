@@ -21,6 +21,6 @@ Retrieve and upsert all users from MS Graph to PostgreSQL
 }
 \examples{
 \dontrun{
-  msgraph_update_users(access_token, con)
+  msgraph_update_users(con, access_token)
 }
 }

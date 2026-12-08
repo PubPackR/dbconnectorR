@@ -10,7 +10,7 @@
 #' @export
 #' @examples
 #' \dontrun{
-#'   msgraph_update_users(access_token, con)
+#'   msgraph_update_users(con, access_token)
 #' }
 msgraph_update_users <- function(con, access_token) {
 

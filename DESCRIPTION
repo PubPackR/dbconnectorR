@@ -1,6 +1,6 @@
 Package: dbconnectorR
 Title: Connect and Export Data from External Systems to Your Database
-Version: 0.0.0.9056
+Version: 0.0.0.9057
 Authors@R: 
     person("Moritz", "Hemmann", email = "moritz.hemmann@studyflix.de", 
            role = c("aut", "cre"))
@@ -34,7 +34,11 @@ Imports:
     testthat,
     MSGraph,
     utils,
-    ellmer
+    ellmer,
+    rlang,
+    stats,
+    pool,
+    stringi
 Suggests:
     mockery,
     bit64,
