@@ -244,5 +244,5 @@ download_and_enrich_companies <- function(crm_key) {
     addrs = addrs
   )
 
-  return(new_tables)
+  return(new_tables) # nolint
 }
